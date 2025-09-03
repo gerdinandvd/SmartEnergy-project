@@ -1,0 +1,249 @@
+﻿@page "/MijnOpdracht"
+@rendermode InteractiveServer
+@attribute [StreamRendering]
+@inject IMeasurementRepository measurementRepository;
+
+@* https://getbootstrap  is handig om te kijken naar forms enzo *@
+
+
+@* ik moet nog meer naar LINQ kijken *@
+@using System.Linq
+
+<PageTitle>MijnOpdracht</PageTitle>
+
+<h1>MijnOpdracht</h1>
+
+
+@if (measurements == null)
+{
+    <p><em>Gegegevens worden voor u opgehaald @punten</em></p>
+    UpdatePunten();
+} else{
+
+
+
+<form>
+    <label for="start">Start</label>
+   <input type="date" id="start" name="start" @bind="StartDate" @bind:event="oninput" @onchange='UpdateInformer' />
+
+
+    <label for="einde">Einde</label>
+    <input type="date" id="einde" name="einde" @bind="EndDate" @bind:event="oninput" @onchange='UpdateInformer' />
+
+    <button class="text-bg-primary text-wrap" type="button" @onclick="GemiddeldeBerekenaar">indienen</button>
+</form>
+
+
+
+<h2>Geselecteerde datums</h2>
+<p>Startdatum: @StartDate.ToShortDateString()</p>
+<p>Einddatum: @EndDate.ToShortDateString()</p>
+
+<p>@InformerDates</p>
+
+<h2>algoritme uitleg</h2>
+<p>
+    Het algoritme berekent de gemiddelde buitentemperatuur van de dag en bepaalt vervolgens het 
+    aantal graaddagen door het verschil te nemen tussen deze gemiddelde temperatuur en een 
+    basistemperatuur van 18 graden Celsius. Vervolgens wordt het gasverbruik berekend door de 
+    hoeveelheid gas op de laatste datum af te trekken van die op de eerste datum. Ten slotte wordt
+    het gemiddelde van het totale aantal graaddagen en het totale gasverbruik berekend om de 
+    relatie tussen temperatuur en gasverbruik te analyseren.
+</p>
+
+<table class="table" style="background-color: #EDE3D1; border: 3px solid #D7C8B4; color: #5C4A40;">
+    <thead style="border: 3px solid #5C4A40; background-color: #B8957A; color: #F2ECE4;">
+        <th>Datum</th>
+        <th>Geleverde gastotaal in m<sup>3</sup></th>
+        @*<th>Kosten</th> *@
+        <th>gem. Buitentemperatuur</th>
+        <th>Graaddag</th>
+    </thead>
+
+
+    <tbody>
+        @for (int i = 0; i < averageDates.Count; i++){
+        <tr>
+            <td>@timestampDay[i]</td> 
+            <td>@GasDelivered[i].ToString()</td>
+            @*<td>1,376</td> *@
+            <td>@averageDates[i]</td>
+            @* double result = double.Parse(@averageDates[i]); *@
+            <td>@Math.Round(GraaddagCalculator(double.Parse(@averageDates[i])),3)</td>
+        </tr>
+        }
+    </tbody>
+
+    
+</table>
+<p>Gasverbruik: @Math.Round(TotaalGasDelivered, 3) m<sup>3</sup></p>
+<p>Graaddagen: @Math.Round(TotaalDagGraad, 3)</p>
+
+
+// Dit codestuk is híer geplaats voor beter overzicht
+double gasverbruikPerGraadag = TotaalGasDelivered / TotaalDagGraad;
+
+<p>Gemiddeld gasverbruik per graaddag: ≈ @(double.IsNaN(gasverbruikPerGraadag) ? "0" : Math.Round(gasverbruikPerGraadag, 4)) m<sup>3</sup></p>
+<footer class="fixed-footer">
+    <p>ong. Gemiddeld gasverbruik per graaddag: @(double.IsNaN(gasverbruikPerGraadag) ? "0" : Math.Round(gasverbruikPerGraadag, 4)) m<sup>3</sup></p>
+</footer>
+
+<br>
+}
+
+
+@code {
+
+    private string punten = ".";
+    public string NameUser { get; set; } = "Onbekend";
+    
+    // Datum variablen
+    private DateTime StartDate = DateTime.Now.Date; 
+    private DateTime EndDate = DateTime.Now.Date;
+    private string InformerDates = "voer datum in.";
+    private string waarde = "er";
+
+    // variabelen voor de metingen
+    private List<Measurement>? measurements;
+    private List<double> GasDelivered = new List<double>();
+    private List<double> Graaddag = new List<double>();
+    private double TotaalGasDelivered = 0;
+    private double TotaalDagGraad = 0;
+
+    // variabelen voor de display
+    List<string> averageDates = new List<string>();
+    List<string> timestampDay = new List<string>();
+
+    // Module geeft alle datums van de periode
+    private List<DateTime> DatesReturner() {
+        List<DateTime> AllDatesInPeriod = new List<DateTime>();
+
+        for (DateTime date = StartDate; date <= EndDate; date = date.AddDays(1)) {
+            AllDatesInPeriod.Add(date);
+        }
+        return AllDatesInPeriod;
+    }
+
+    /// <samenvatting>
+    /// Bereken het gemiddelde van de temperatuurmetingen voor elke dag in de opgegeven datums.
+    /// </samenvatting>
+    private void GemiddeldeBerekenaar() {
+        //lijsten resetten
+        averageDates.Clear();
+        timestampDay.Clear();
+        GasDelivered.Clear();
+        
+
+        TotaalDagGraad = 0;
+
+        List<DateTime> AllDatesPeriod = DatesReturner();
+        // Loop door elke datum van de returner.
+        foreach (DateTime day in AllDatesPeriod) {
+            double totalTemperature = 0;
+            int devideNumber = 0;
+
+        if (measurements != null){
+            // Loop door alle temperatuurmetingen.
+            foreach (var measurement in measurements) {
+                // als we bij de dag zijn doe toegevoegd moet worden
+                if (day.Date == measurement.Timestamp.Date) {
+                    // Update waarden van temperatuur en het deelnummer
+                    if (measurement.Temperature.HasValue) {    
+                        totalTemperature += measurement.Temperature.Value; 
+                        devideNumber++;
+                    }
+                if (measurement.Value != null){
+                    if (!GasDelivered.Contains(measurement.Value.Value)) {
+                        GasDelivered.Add(measurement.Value.Value);
+                    } 
+                }
+                    TotaalGasDelivered = GasDelivered[GasDelivered.Count - 1] - GasDelivered[0]; 
+                }
+            }
+
+            }
+            // Bereken het gemiddelde voor de huidige dag en voeg aan de lijst.
+            if (devideNumber > 0) {
+                double averageDate = totalTemperature / devideNumber;
+                averageDate = Math.Round(averageDate, 1);
+                averageDates.Add(averageDate.ToString());
+                timestampDay.Add(day.Date.ToString("dd-MM-yyyy"));
+            }   
+        }
+
+        @foreach (string gemiddeldeTemperatuur in averageDates) {
+            TotaalDagGraad += Math.Round(GraaddagCalculator(double.Parse(gemiddeldeTemperatuur)), 3);
+        }
+    }
+
+    // module om de gebruiker over de datum invoer te informeren
+    private void UpdateInformer() {
+        if (StartDate == EndDate) {
+            InformerDates = $"U berekent slechts één dag: {EndDate.ToString("dd-MM-yyyy")}";
+        } else if (StartDate > EndDate) {
+            InformerDates = "*geen geldige periode*";
+        } else {
+            InformerDates = $" Periode van {StartDate.ToString("dd-MM-yyyy")} tot {EndDate.ToString("dd-MM-yyyy")}. 'indienen' voert de berekening uit.";
+        }
+    }
+
+    // module om de Graaddag te berekenen met de gemidelde temperatuur gegeben
+    private double GraaddagCalculator(double gem_temperatuur) {
+        double basisTemperatuur = 18;
+        if (gem_temperatuur < basisTemperatuur) {
+            return basisTemperatuur - gem_temperatuur;
+        } else {
+            return 0.0;
+        }
+    }
+
+
+    // module om de laadpunten up te daten
+private bool isAlreadyLoading = false;
+ async Task UpdatePunten()     
+{
+    if (isAlreadyLoading == false){
+        isAlreadyLoading = true;
+        await Task.Delay(100);
+        while (measurements == null)
+        {
+            punten = ".";
+            StateHasChanged();
+            await Task.Delay(100);
+            
+            punten = "..";
+            StateHasChanged();
+            await Task.Delay(100);
+            
+            punten = "...";
+            StateHasChanged();
+            await Task.Delay(200);
+        }
+        isAlreadyLoading = false;
+    }
+}
+     
+
+    protected override async Task OnInitializedAsync() {
+        /* TODO: update the value to the ID of your meter. Please note that this meterId is a decimal number and your
+        P1 meter is a Hexadecimal number. Thus you need to convert the ID from HEX to Decimal and put the number here. */
+        int meterId = 1078608;
+
+        /* TODO: Number of days to retrieve, ajust according to your needs/requirements. */
+        int numberOfDays = 100;
+
+        /* TODO: The time window to summarize the data. Examples are 20s (20 seconds), 5m (5 minutes) or 1h (1 hour). The
+        smaller the value you set the more records and details you will retrieve from the meter. But it will also take
+        longer to render your razor page. So choose the value wisely! Note: Anything smaller than 20 seconds has no
+        effect, since the P1 meter only collects the data every 20 seconds. */
+        string aggegationWindow = "1h";
+
+        /* TODO: there are multiple data streams available. Two for the value of the power meter (consumed, produced)
+        one for the gas consumption and another one for the absolute power usage. All of the possible method calls
+        are listed below and you can select the one that meets your needs/requirements. */
+        // measurements = await this.measurementRepository.GetEnergyConsumed(meterId, numberOfDays, aggegationWindow);
+        // measurements = await this.measurementRepository.GetEnergyProduced(meterId, numberOfDays, aggegationWindow);
+        measurements = await this.measurementRepository.GetGasDelivered(meterId, numberOfDays, aggegationWindow);
+        // measurements = await this.measurementRepository.GetPower(meterId, numberOfDays, aggegationWindow);
+    }
+}

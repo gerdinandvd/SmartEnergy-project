@@ -1,0 +1,28 @@
+﻿@page "/"
+
+<PageTitle>Home</PageTitle>
+
+<h1>Welkom bij SmartEnergy</h1>
+
+Op de pagina <a href="measurements">Measurements</a> vindt u alle beschikbare gegevens van 
+<span style="display: inline-block;
+padding: 0px 2px;
+background-color: #5a4b3c;
+color: #ffffff;
+border-radius: 10px;
+font-family: 'Courier New', Courier, monospace; 
+"> GetGasDelivered()</span>
+
+Om meer te leren over mijn project, navigeert u naar <a href="MijnOpdracht">mijn opdracht</a>.
+
+<br>
+@* 
+<p>*Wat is uw naam?</p>
+
+<label for="start">Start</label>
+   <input type="text" id="start" name="start" @bind="StartDate" @bind:event="oninput" @onchange='UpdateInformer' />
+ *@
+
+@code{
+     public string NaamGebruiker = "naam";
+}
